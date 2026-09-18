@@ -7,14 +7,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.pipeline.*;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
@@ -22,6 +20,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4fc;
@@ -35,14 +34,19 @@ public class SphereTexture {
     private static final int SIZE = 64;
     private static final int UBO_SIZE = new Std140SizeCalculator().putVec3().putVec3().putVec4().get();
 
-    public static final BindGroupLayout LIGHT_INFO = BindGroupLayout.builder().withUniform("LightInfo", UniformType.UNIFORM_BUFFER).build();
+    public static final BindGroupLayout SPHERE_INFO = BindGroupLayout.builder().withUniform("SphereInfo", UniformType.UNIFORM_BUFFER).build();
     private static final RenderPipeline PIXEL_GEOMETRY = RenderPipelines.register(
-            RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-                    .withBindGroupLayout(LIGHT_INFO)
+            RenderPipeline.builder()
+                    .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                    .withBindGroupLayout(SPHERE_INFO)
                     .withVertexShader(SkytestClient.modID("core/sphere"))
                     .withFragmentShader(SkytestClient.modID("core/sphere"))
                     .withLocation(SkytestClient.modID("pipeline/pixel_geometry"))
                     .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX)
+                    .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    .withColorTargetState(ColorTargetState.DEFAULT)
                     .withDepthStencilState(Optional.empty())
                     .build()
     );
@@ -67,7 +71,6 @@ public class SphereTexture {
     }
 
     public void prepareTexture(AbstractTexture texture) {
-
         RenderPipeline renderPipeline = PIXEL_GEOMETRY;
         VertexFormat formatBinding = renderPipeline.getVertexFormatBinding(0);
 
@@ -77,26 +80,26 @@ public class SphereTexture {
         StagedVertexBuffer.Draw draw = this.stagedBuffer.appendDraw(formatBinding, primitiveTopology, RenderSystem.getProjectionType().vertexSorting());
 
         // Start Render
+        long t = Minecraft.getInstance().level.getGameTime();
 
         PoseStack matrices = new PoseStack();
-        Vec3 camera = new Vec3(-0.5, -0.5, -1.0);
+        Vec3 camera = new Vec3(0.0, 0.0, -1.0);
         Matrix3f rotation = new Matrix3f();
 
         matrices.pushPose();
 
         matrices.translate(-camera.x, -camera.y, -camera.z);
-        long t = Minecraft.getInstance().level.getGameTime();
         //matrices.rotate(Axis.ZP, t * 0.02f);
-        //matrices.rotate(Axis.YP, t * 0.03f);
+        //matrices.rotate(Axis.YP, t * 0.05f);
         //matrices.rotate(Axis.XP, t * 0.02f);
 
         VertexConsumer buffer = this.stagedBuffer.getVertexBuilder(draw);
         Matrix4fc positionMatrix = matrices.last().pose();
 
-        buffer.addVertex(positionMatrix, -1.0f, -1.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, 1.0f);
-        buffer.addVertex(positionMatrix, 1.0f, -1.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, 1.0f);
-        buffer.addVertex(positionMatrix, 1.0f, 1.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, 1.0f);
-        buffer.addVertex(positionMatrix, -1.0f, 1.0f, 0.0f).setColor(1.0f, 1.0f, 1.0f, 1.0f);
+        buffer.addVertex(positionMatrix, 1.0f, -1.0f, 0.0f).setUv(1.0f, 0.0f);
+        buffer.addVertex(positionMatrix, -1.0f, -1.0f, 0.0f).setUv(0.0f, 0.0f);
+        buffer.addVertex(positionMatrix, -1.0f, 1.0f, 0.0f).setUv(0.0f, 1.0f);
+        buffer.addVertex(positionMatrix, 1.0f, 1.0f, 0.0f).setUv(1.0f, 1.0f);
 
         matrices.last().pose().get3x3(rotation);
         rotation.invert();
@@ -124,13 +127,13 @@ public class SphereTexture {
             RenderSystem.setProjectionMatrix(this.projectionMatrixBuffer.getBuffer(this.projection), ProjectionType.PERSPECTIVE);
 
             try (GpuBufferSlice.MappedView view = this.ubo.currentBuffer().map(false, true)) {
-                Vector3f light = new Vector3f(12.0f, -8.0f, 12.0f).mul(rotation);
+                Vector3f light = new Vector3f(12.0f, -8.0f, -12.0f).mul(rotation);
                 Vector3f viewPos = camera.toVector3f().mul(rotation);
-                Vector4f sphere = new Vector4f(0.0f, 0.0f, 0.0f, 0.5f);
+                Vector4f sphere = new Vector4f(0.0f, 0.0f, 1.0f, 0.1f);
                 Std140Builder.intoBuffer(view.data()).putVec3(light).putVec3(viewPos).putVec4(sphere);
             }
 
-            try(RenderPass renderPass = device.createCommandEncoder().createRenderPass(() -> "Test", this.textureView, Optional.empty(), this.depthTextureView, OptionalDouble.of(0))) {
+            try(RenderPass renderPass = device.createCommandEncoder().createRenderPass(() -> "Test", this.textureView, Optional.empty(), this.depthTextureView, OptionalDouble.empty())) {
                 GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy());
                 renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline));
                 RenderSystem.bindDefaultUniforms(renderPass);
@@ -144,43 +147,5 @@ public class SphereTexture {
         }
 
         this.stagedBuffer.endFrame();
-    }
-
-    private static void renderFilledBox(Matrix4fc positionMatrix, VertexConsumer buffer, float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float red, float green, float blue, float alpha) {
-        // Front Face
-        buffer.addVertex(positionMatrix, minX, minY, maxZ).setNormal(0.0f, 0.0f, 1.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, minY, maxZ).setNormal(0.0f, 0.0f, 1.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setNormal(0.0f, 0.0f, 1.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, maxY, maxZ).setNormal(0.0f, 0.0f, 1.0f).setColor(red, green, blue, alpha);
-
-        // Back face
-        buffer.addVertex(positionMatrix, maxX, minY, minZ).setNormal(0.0f, 0.0f, -1.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, minY, minZ).setNormal(0.0f, 0.0f, -1.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, maxY, minZ).setNormal(0.0f, 0.0f, -1.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, maxY, minZ).setNormal(0.0f, 0.0f, -1.0f).setColor(red, green, blue, alpha);
-
-        // Left face
-        buffer.addVertex(positionMatrix, minX, minY, minZ).setNormal(-1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, minY, maxZ).setNormal(-1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, maxY, maxZ).setNormal(-1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, maxY, minZ).setNormal(-1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-
-        // Right face
-        buffer.addVertex(positionMatrix, maxX, minY, maxZ).setNormal(1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, minY, minZ).setNormal(1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, maxY, minZ).setNormal(1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setNormal(1.0f, 0.0f, 0.0f).setColor(red, green, blue, alpha);
-
-        // Top face
-        buffer.addVertex(positionMatrix, minX, maxY, maxZ).setNormal(0.0f, 1.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setNormal(0.0f, 1.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, maxY, minZ).setNormal(0.0f, 1.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, maxY, minZ).setNormal(0.0f, 1.0f, 0.0f).setColor(red, green, blue, alpha);
-
-        // Bottom face
-        buffer.addVertex(positionMatrix, minX, minY, minZ).setNormal(0.0f, -1.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, minY, minZ).setNormal(0.0f, -1.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, maxX, minY, maxZ).setNormal(0.0f, -1.0f, 0.0f).setColor(red, green, blue, alpha);
-        buffer.addVertex(positionMatrix, minX, minY, maxZ).setNormal(0.0f, -1.0f, 0.0f).setColor(red, green, blue, alpha);
     }
 }

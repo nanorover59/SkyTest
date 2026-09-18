@@ -8,11 +8,14 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 
 public class SkytestClient implements ClientModInitializer {
-    private static final SimpleQuadTexture simpleQuadTexture = new SimpleQuadTexture();
+    //private static final SimpleQuadTexture simpleQuadTexture = new SimpleQuadTexture();
+    private static final SphereTexture sphereTexture = new SphereTexture();
 
     public static Identifier modID(String id) {
         return Identifier.fromNamespaceAndPath("skytest", id);
@@ -24,8 +27,10 @@ public class SkytestClient implements ClientModInitializer {
     }
 
     private static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
-        simpleQuadTexture.prepareTexture();
-        GpuTextureView textureView = simpleQuadTexture.getTexture();
+        Minecraft client = Minecraft.getInstance();
+        AbstractTexture texture = client.getTextureManager().getTexture(modID("textures/celestial/earth.png"));
+        sphereTexture.prepareTexture(texture);
+        GpuTextureView textureView = sphereTexture.getTexture();
         GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         graphics.blit(textureView, sampler, 0, 0, 64, 64, 0.0f, 1.0f, 1.0f, 0.0f);
     }
