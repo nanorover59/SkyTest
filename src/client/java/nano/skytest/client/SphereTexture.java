@@ -83,7 +83,7 @@ public class SphereTexture {
         long t = Minecraft.getInstance().level.getGameTime();
 
         PoseStack matrices = new PoseStack();
-        Vec3 camera = new Vec3(0.0, 0.0, -1.0);
+        Vec3 camera = new Vec3(0.0, 0.0, 1.5);
         Matrix3f rotation = new Matrix3f();
 
         matrices.pushPose();
@@ -127,9 +127,9 @@ public class SphereTexture {
             RenderSystem.setProjectionMatrix(this.projectionMatrixBuffer.getBuffer(this.projection), ProjectionType.PERSPECTIVE);
 
             try (GpuBufferSlice.MappedView view = this.ubo.currentBuffer().map(false, true)) {
-                Vector3f light = new Vector3f(12.0f, -8.0f, -12.0f).mul(rotation);
+                Vector3f light = new Vector3f(12.0f, 0.0f, 4.0f).mul(rotation);
                 Vector3f viewPos = camera.toVector3f().mul(rotation);
-                Vector4f sphere = new Vector4f(0.0f, 0.0f, 1.0f, 0.1f);
+                Vector4f sphere = new Vector4f(0.0f, 0.0f, 0.0f, 1.0f);
                 Std140Builder.intoBuffer(view.data()).putVec3(light).putVec3(viewPos).putVec4(sphere);
             }
 
