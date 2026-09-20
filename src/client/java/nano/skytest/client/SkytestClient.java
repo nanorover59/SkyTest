@@ -15,8 +15,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 public class SkytestClient implements ClientModInitializer {
-    //private static final SimpleQuadTexture simpleQuadTexture = new SimpleQuadTexture();
-    private static final SphereTexture sphereTexture = new SphereTexture();
+    private static SphereTexture sphereTexture;
 
     public static Identifier modID(String id) {
         return Identifier.fromNamespaceAndPath("skytest", id);
@@ -30,6 +29,10 @@ public class SkytestClient implements ClientModInitializer {
     private static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         Minecraft client = Minecraft.getInstance();
         AbstractTexture texture = client.getTextureManager().getTexture(modID("textures/celestial/earth.png"));
+
+        if(sphereTexture == null)
+            sphereTexture = new SphereTexture();
+
         sphereTexture.prepareTexture(texture);
         GpuTextureView textureView = sphereTexture.getTexture();
         GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
