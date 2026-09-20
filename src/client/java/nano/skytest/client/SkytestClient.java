@@ -12,6 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 
 public class SkytestClient implements ClientModInitializer {
     //private static final SimpleQuadTexture simpleQuadTexture = new SimpleQuadTexture();
