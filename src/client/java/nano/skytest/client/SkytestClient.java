@@ -36,6 +36,6 @@ public class SkytestClient implements ClientModInitializer {
         sphereTexture.prepareTexture(texture);
         GpuTextureView textureView = sphereTexture.getTexture();
         GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-        graphics.blit(textureView, sampler, 0, 0, 128, 128, 0.0f, 1.0f, 1.0f, 0.0f);
+        graphics.blit(textureView, sampler, 0, 0, 256, 256, 0.0f, 1.0f, 1.0f, 0.0f);
     }
 }

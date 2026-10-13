@@ -26,7 +26,7 @@ public class SphereTexture {
             RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
                     .withLocation(SkytestClient.modID("pipeline/pixel_geometry"))
                     .withVertexShader(SkytestClient.modID("core/sphere"))
-                    .withFragmentShader(SkytestClient.modID("core/sphere"))
+                    .withFragmentShader(SkytestClient.modID("core/planet"))
                     .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
                     .withBindGroupLayout(SPHERE_INFO)
                     .withPrimitiveTopology(PrimitiveTopology.QUADS)

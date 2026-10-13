@@ -47,9 +47,9 @@ void main() {
     vec3 reflectDir = reflect(lightDir, norm);
 
     vec3 lightColor = vec3(1.0, 1.0, 1.0);
-    float diff = max(dot(norm, lightDir), 0.01);
+    float diff = pow(clamp(dot(norm, lightDir), 0.1, 1.0), 2.0);
     vec3 diffuse = diff * lightColor;
-    float spec = pow(max(dot(rayDir, reflectDir), 0.0), 16);
+    float spec = pow(clamp(dot(rayDir, reflectDir), 0.0, 1.0), 8.0);
     vec3 specular = spec * lightColor * 0.25;
 
     vec2 uv = vec2(atan(norm.z, norm.x) / (PI * 2.0), acos(-norm.y) / PI);
