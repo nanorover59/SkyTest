@@ -18,7 +18,6 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.util.Optional;
-import java.util.OptionalDouble;
 
 public class SphereTexture {
     public static final BindGroupLayout SPHERE_INFO = BindGroupLayout.builder().withUniform("SphereInfo", UniformType.UNIFORM_BUFFER).build();
@@ -39,16 +38,12 @@ public class SphereTexture {
 
     private final GpuTexture texture;
     private final GpuTextureView textureView;
-    private final GpuTexture depthTexture;
-    private final GpuTextureView depthTextureView;
     private final MappableRingBuffer ubo;
 
     public SphereTexture() {
         GpuDevice device = RenderSystem.getDevice();
         this.texture = device.createTexture("Test Texture", 13, GpuFormat.RGBA8_UNORM, SIZE, SIZE, 1, 1);
         this.textureView = device.createTextureView(this.texture);
-        this.depthTexture = device.createTexture("Test Depth", 9, GpuFormat.D32_FLOAT, SIZE, SIZE, 1, 1);
-        this.depthTextureView = device.createTextureView(this.depthTexture);
         this.ubo = new MappableRingBuffer(() -> "Test UBO", 130, UBO_SIZE);
     }
 
@@ -58,19 +53,22 @@ public class SphereTexture {
 
     public void prepareTexture(AbstractTexture texture) {
         GpuDevice device = RenderSystem.getDevice();
-        device.createCommandEncoder().clearColorAndDepthTextures(this.texture, new Vector4f(0.0f, 0.0f, 0.0f, 0.0f), this.depthTexture, 0.0);
+        device.createCommandEncoder().clearColorTexture(this.texture, new Vector4f(0.0f, 0.0f, 0.0f, 0.0f));
 
         long t = Minecraft.getInstance().level.getGameTime();
 
         try(GpuBufferSlice.MappedView view = this.ubo.currentBuffer().map(false, true)) {
             Matrix4f matrix = new Matrix4f();
-            matrix.rotateY(t * 0.03f);
-            Vector3f light = new Vector3f(0.0f, 0.0f, -1.0f);
-            Vector4f sphere = new Vector4f(0.0f, 0.0f, 0.0f, 0.6f);
+            //matrix.rotateX(10.0f * (Mth.PI / 180.0f));
+            //matrix.rotateY(t * 0.03f);
+            Minecraft.getInstance().gameRenderer.mainCamera().getViewRotationMatrix(matrix);
+            matrix.invert();
+            Vector3f light = new Vector3f(0.0f, 0.25f, -1.0f).normalize();
+            Vector4f sphere = new Vector4f(0.0f, 0.0f, 0.0f, 0.5f);
             Std140Builder.intoBuffer(view.data()).putMat4f(matrix).putVec3(light).putVec4(sphere);
         }
 
-        try(RenderPass renderPass = device.createCommandEncoder().createRenderPass(() -> "Test", this.textureView, Optional.empty(), this.depthTextureView, OptionalDouble.empty())) {
+        try(RenderPass renderPass = device.createCommandEncoder().createRenderPass(() -> "Test", this.textureView, Optional.empty())) {
             renderPass.setPipeline(RenderSystem.getCompiledPipeline(PIXEL_GEOMETRY));
             RenderSystem.bindDefaultUniforms(renderPass);
             renderPass.setUniform("Sampler0", texture.getTextureView(), texture.getSampler());

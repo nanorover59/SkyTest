@@ -23,7 +23,7 @@ public class SkytestClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, modID("before_chat"), SkytestClient::extract);
+        //HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, modID("before_chat"), SkytestClient::extract);
     }
 
     private static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {

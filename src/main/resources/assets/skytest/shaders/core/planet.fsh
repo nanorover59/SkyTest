@@ -3,7 +3,6 @@
 
 const float PI = 3.141592653589793;
 const float SURFACE = 0.001;
-const float MAX_DISTANCE = 100.0;
 const int MAX_STEPS = 100;
 
 uniform sampler2D Sampler0;
@@ -16,40 +15,6 @@ layout(location = 4) in float radius;
 layout(location = 5) in mat4 matrix;
 
 layout(location = 0) out vec4 fragColor;
-
-/*float dmap(pos) {
-    vec3 sphere = vec3(0.0, 0.0, 0.0);
-    return length(pos - sphere) - radius;
-}
-
-float rayMarch(vec3 ro, vec3 rd) {
-    float total = 0.0; // Total Distance
-
-    for (int i = 0; i < MAX_STEPS; i++) {
-        vec3 pos = ro + rd * total;
-        float d = dmap(pos);
-
-        if (d < SURFACE)
-        return total;
-
-        total += d;
-
-        if (total > MAX_DISTANCE)
-        return -1.0;
-    }
-
-    return -1.0;
-}
-
-vec3 normal(vec3 pos) {
-    vec2 disp = vec2(0.001, 0.0);
-    vec3 n = vec3(
-        dmap(pos + disp.xyy) - dmap(pos - disp.xyy),
-        dmap(pos + disp.yxy) - dmap(pos - disp.yxy),
-        dmap(pos + disp.yyx) - dmap(pos - disp.yyx)
-    );
-    return normalize(n);
-}*/
 
 /*
 * Sphere Intersect
@@ -70,58 +35,162 @@ vec2 sphere(vec3 origin, vec3 dir, vec3 pos, float radius) {
 float ring(vec3 origin, vec3 dir, vec3 pos, vec3 rn, float radIn, float radOut) {
     float den = dot(dir, rn);
 
-    if(abs(den) > 1.0e-8) {
+    if(abs(den) > 1.0e-6) {
         float dist = dot(pos - origin, rn) / den;
         vec3 hit = origin + dir * dist; // Position on the plane
-        float ringDist = length(hit - pos);
+        float radial = length(hit - pos);
 
-        if (ringDist < radIn || ringDist > radOut)
+        if (radial < radIn || radial > radOut)
             return -1.0;
         else
-            return ringDist;
+            return dist;
     }
 
     return -1.0;
 }
 
+float sphereShadow(vec3 pos, vec3 lightDir) {
+    vec2 hit = sphere(pos, lightDir, spherePos, radius);
+
+    if(hit.x < 0.0)
+        return 1.0;
+    else
+        return 0.1;
+}
+
+/*
+* https://www.shadertoy.com/view/lslXDr
+* and
+* https://www.shadertoy.com/view/XsKfWz
+*/
+const float OUT_SCATTER = 8;
+const float IN_SCATTER = 80;
+
+float density(vec3 pos, float ph) {
+    return exp(-max(length(pos) - radius, 0.0) / ph);
+}
+
+float optic(vec3 startPos, vec3 exitPos, float ph) {
+    vec3 segment = (exitPos - startPos) / float(OUT_SCATTER);
+    vec3 pos = startPos + segment * 0.5;
+    float sum = 0.0;
+
+    for(int i = 0; i < OUT_SCATTER; i++) {
+        sum += density(pos, ph);
+        pos += segment;
+    }
+
+    return sum * length(segment);
+}
+
+float phaseRay(float cc) {
+    return (3.0 / (16.0 * PI)) * (cc + 1.0);
+}
+
+float phaseMie(float g, float c, float cc) {
+    float gg = g * g;
+    float a = (1.0 - gg) * (1.0 + cc);
+    float b = gg - 2.0 * g * c + 1.0;
+    b *= sqrt(b);
+    b *= gg + 2.0;
+    return (3.0 / (8.0 * PI)) * (a / b);
+}
+
+vec3 scatter(vec3 origin, vec3 dir, vec3 light, vec2 sphereHit) {
+    float phRay = 0.02;
+    float phMie = 0.01;
+    float kMieExt = 1.1;
+    vec3 kRay = vec3(5.8, 13.5, 33.1);
+    vec3 kMie = vec3(1.0);
+
+    vec3 raySum = vec3(0.0);
+    vec3 mieSum = vec3(0.0);
+    float nRay = 0.0;
+    float nMie = 0.0;
+
+    float len = (sphereHit.y - sphereHit.x) / float(IN_SCATTER);
+    vec3 segment = dir * len;
+    vec3 pos = origin + dir * (sphereHit.x + len * 0.5);
+
+    for(int i = 0; i < IN_SCATTER; i++, pos += segment) {
+        float rayDensity = density(pos, phRay) * len;
+        float mieDensity = density(pos, phMie) * len;
+
+        nRay += rayDensity;
+        nMie += mieDensity;
+
+        vec2 shadowHit = sphere(pos, light, spherePos, radius - 0.05);
+
+        if(shadowHit.x > 0.0)
+            continue;
+
+        vec2 atmosphereExit = sphere(pos, light, spherePos, radius + 0.5);
+        vec3 exitPos = pos + light * atmosphereExit.y;
+
+        float rayOptic = optic(pos, exitPos, phRay);
+        float mieOptic = optic(pos, exitPos, phMie);
+        vec3 att = exp(-(nRay + rayOptic) * kRay - (nMie + mieOptic) * kMie * kMieExt);
+        raySum += att * rayDensity;
+        mieSum += att * mieDensity;
+    }
+
+    float c = dot(dir, -light);
+    float cc = c * c;
+    return (raySum * kRay * phaseRay(cc) + mieSum * kMie * phaseMie(-0.78, c, cc));
+}
+
 void main() {
-    vec4 ro4 = matrix * vec4(0.0, 0.0, -3.0, 0.0);
-    vec4 rd4 = matrix * vec4(normalize(vertexPos - vec3(0.0, 0.0, -3.0)), 0.0);
+    vec3 cameraPos = vec3(0.0, 0.0, -100.0);
+    vec4 ro4 = matrix * vec4(cameraPos, 0.0);
+    vec4 rd4 = matrix * vec4(normalize(vertexPos - cameraPos), 0.0);
     vec3 rayOrigin = ro4.xyz;
     vec3 rayDir = rd4.xyz;
 
+    vec3 ringNormal = vec3(0.0, 1.0, 0.0);
+
     vec2 planetHit = sphere(rayOrigin, rayDir, spherePos, radius);
-    vec2 atmosphereHit = sphere(rayOrigin, rayDir, spherePos, radius * 1.2);
-    float ringHit = ring(rayOrigin, rayDir, spherePos, vec3(1.0, 0.0, 0.0), 0.8, 1.0);
+    vec2 atmosphereHit = sphere(rayOrigin, rayDir, spherePos, radius + 0.5);
+    float ringHit = ring(rayOrigin, rayDir, spherePos, ringNormal, 0.8, 1.0);
 
     if(planetHit.x < 0.0 && atmosphereHit.x < 0.0 && ringHit < 0.0)
         discard;
 
-    vec3 pos = rayOrigin + rayDir * planetHit.x; // Position on the sphere
-    vec3 norm = normalize(pos - spherePos); // Surface normal unit vector
-    vec3 reflectDir = reflect(lightDir, norm);
-
-    vec3 lightColor = vec3(1.0, 1.0, 1.0);
-    float diff = smoothstep(0.0, 0.1, max(dot(norm, lightDir), 0.0));
-    vec3 diffuse = diff * lightColor;
-    float spec = pow(clamp(dot(rayDir, reflectDir), 0.0, 1.0), 8.0);
-    vec3 specular = spec * lightColor * 0.25;
-
     vec4 result = vec4(0.0);
 
-    if(planetHit.x > 0.0) {
+    if(planetHit.x > 0.0 && (ringHit < 0.0 || planetHit.x < ringHit)) {
+        vec3 pos = rayOrigin + rayDir * planetHit.x; // Position on the sphere
+        vec3 norm = normalize(pos - spherePos); // Surface normal unit vector
+        vec3 reflectDir = reflect(lightDir, norm);
+
+        vec3 lightColor = vec3(1.0, 1.0, 1.0);
+        float diff = smoothstep(0.0, 0.1, max(dot(norm, lightDir), 0.0));
+        vec3 diffuse = diff * lightColor;
+        float spec = pow(clamp(dot(rayDir, reflectDir), 0.0, 1.0), 8.0);
+        vec3 specular = spec * lightColor * 0.25;
+
         vec2 uv = vec2(atan(norm.z, norm.x) / (PI * 2.0), acos(-norm.y) / PI);
         vec4 texColor = texture(Sampler0, uv);
         vec4 surface = vec4((diffuse + specular) * texColor.rgb, 1.0);
-        result += surface;
+        result = surface;
+    }
+    else if(ringHit > 0.0) {
+        vec3 pos = rayOrigin + rayDir * ringHit; // Position on the ring plane
+
+        vec3 lightColor = vec3(1.0, 1.0, 1.0);
+        float diff = smoothstep(0.0, 0.1, max(dot(ringNormal, lightDir), 0.0));
+        float shadow = sphereShadow(pos, lightDir);
+        vec3 diffuse = lightColor * min(diff, shadow);
+
+        vec3 ringColor = vec3(0.5, 0.0, 0.5);
+        result = vec4(ringColor * diffuse, 1.0);
     }
 
-    if(ringHit > 0.0 && (planetHit.x < 0.0 || ringHit < planetHit.x)) {
-        result = vec4(0.5, 0.0, 0.0, 1.0);
-    }
-
-    if(atmosphereHit.x > 0.0 && atmosphereHit.y > 0.0) {
-        result += vec4(0.0, 0.0, 0.25, 0.5);
+    if(atmosphereHit.x > 0.0 && atmosphereHit.y > 0.0 && (ringHit < 0.0 || atmosphereHit.x < ringHit)) {
+        vec3 color = scatter(rayOrigin, rayDir, lightDir, atmosphereHit);
+        color *= (result.w == 0.0) ? 4.0 : 1.0;
+        color = pow(color, vec3(1.0 / 2.2));
+        float alpha = max(result.w, length(color));
+        result = vec4(result.xyz + color, alpha);
     }
 
     fragColor = result;

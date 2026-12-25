@@ -4,6 +4,7 @@
   "package": "nano.skytest.mixin.client",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "LevelRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1
